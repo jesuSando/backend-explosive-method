@@ -9,7 +9,6 @@ const {
     validate
 } = require('../utils/validators');
 
-// Rutas públicas
 router.post('/register',
     registerValidation,
     validate(registerValidation),
@@ -34,13 +33,11 @@ router.get('/verify-email/:token',
     AuthController.verifyEmail
 );
 
-// Ruta para refrescar tokens
 router.post('/refresh',
     AuthMiddleware.refreshToken,
     AuthController.refreshTokens
 );
 
-// Rutas protegidas
 router.post('/logout',
     AuthMiddleware.authenticate,
     AuthController.logout

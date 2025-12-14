@@ -1,7 +1,6 @@
 const { User } = require('../models');
 
 class UserController {
-    // Obtener todos los usuarios (admin only)
     static async getAllUsers(req, res, next) {
         try {
             const page = parseInt(req.query.page) || 1;
@@ -34,7 +33,6 @@ class UserController {
         }
     }
 
-    // Obtener usuario por ID
     static async getUserById(req, res, next) {
         try {
             const user = await User.findByPk(req.params.id, {
@@ -61,13 +59,11 @@ class UserController {
         }
     }
 
-    // Actualizar perfil de usuario
     static async updateProfile(req, res, next) {
         try {
             const { username, email, first_name, last_name } = req.body;
             const user = req.user;
 
-            // Verificar si el nuevo email o username ya existen
             if (email && email !== user.email) {
                 const existingEmail = await User.findOne({ where: { email } });
                 if (existingEmail) {
@@ -107,7 +103,6 @@ class UserController {
         }
     }
 
-    // Actualizar avatar
     static async updateAvatar(req, res, next) {
         try {
             const user = req.user;
@@ -119,7 +114,6 @@ class UserController {
                 });
             }
 
-            // Eliminar avatar anterior si existe
             if (user.avatar) {
                 const fs = require('fs-extra');
                 const path = require('path');
@@ -127,7 +121,6 @@ class UserController {
                 await fs.remove(oldAvatarPath).catch(console.error);
             }
 
-            // Actualizar avatar
             await user.update({
                 avatar: req.file.filename
             });
@@ -144,13 +137,11 @@ class UserController {
         }
     }
 
-    // Eliminar cuenta de usuario
     static async deleteAccount(req, res, next) {
         try {
             const user = req.user;
             const { password } = req.body;
 
-            // Verificar contraseña
             const isPasswordValid = await user.comparePassword(password);
             if (!isPasswordValid) {
                 return res.status(401).json({
@@ -159,10 +150,8 @@ class UserController {
                 });
             }
 
-            // Eliminar usuario (soft delete si configurado)
             await user.destroy();
 
-            // Limpiar cookies
             const TokenService = require('../utils/tokens');
             TokenService.clearTokenCookies(res);
 
@@ -175,7 +164,6 @@ class UserController {
         }
     }
 
-    // Administrar usuarios (admin only)
     static async updateUserRole(req, res, next) {
         try {
             const { id } = req.params;
@@ -205,7 +193,6 @@ class UserController {
         }
     }
 
-    // Obtener estadísticas de usuario
     static async getUserStats(req, res, next) {
         try {
             const user = req.user;

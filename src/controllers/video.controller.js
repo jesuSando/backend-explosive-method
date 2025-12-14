@@ -4,18 +4,16 @@ const fs = require('fs-extra');
 const { validationResult } = require('express-validator');
 
 class VideoController {
-    // Subir video (ahora con usuario autenticado)
     static async uploadVideo(req, res, next) {
         try {
-            // Validar errores de express-validator
             const errors = validationResult(req);
             if (!errors.isEmpty()) {
                 if (req.file) {
                     await fs.remove(req.file.path);
                 }
-                return res.status(400).json({ 
-                    success: false, 
-                    errors: errors.array() 
+                return res.status(400).json({
+                    success: false,
+                    errors: errors.array()
                 });
             }
 
@@ -26,10 +24,8 @@ class VideoController {
                 });
             }
 
-            // Obtener metadata del archivo
             const stats = await fs.stat(req.file.path);
 
-            // Crear registro en la base de datos
             const video = await Video.create({
                 title: req.body.title || req.file.originalname,
                 description: req.body.description || '',
@@ -40,7 +36,7 @@ class VideoController {
                 mime_type: req.file.mimetype,
                 is_public: req.body.is_public !== undefined ? req.body.is_public : true,
                 status: 'uploaded',
-                user_id: req.user?.id || null // Asignar usuario si está autenticado
+                user_id: req.user?.id || null
             });
 
             res.status(201).json({
@@ -60,7 +56,6 @@ class VideoController {
             });
 
         } catch (error) {
-            // Limpiar archivo si hay error
             if (req.file) {
                 await fs.remove(req.file.path).catch(console.error);
             }
@@ -68,7 +63,6 @@ class VideoController {
         }
     }
 
-    // Formatear tamaño de archivo
     static formatFileSize(bytes) {
         if (bytes === 0) return '0 Bytes';
         const k = 1024;
@@ -77,7 +71,6 @@ class VideoController {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
     }
 
-    // Obtener todos los videos (con filtros)
     static async getAllVideos(req, res, next) {
         try {
             const page = parseInt(req.query.page) || 1;
@@ -85,17 +78,15 @@ class VideoController {
             const offset = (page - 1) * limit;
             const { user_id, is_public, search } = req.query;
 
-            // Construir condiciones de búsqueda
             const where = {};
-            
+
             if (user_id) {
                 where.user_id = user_id;
             }
-            
+
             if (is_public !== undefined) {
                 where.is_public = is_public === 'true';
             } else if (!req.user || req.user.role !== 'admin') {
-                // Si no es admin, solo mostrar videos públicos
                 where.is_public = true;
             }
 
@@ -141,7 +132,6 @@ class VideoController {
         }
     }
 
-    // Obtener video por ID
     static async getVideoById(req, res, next) {
         try {
             const video = await Video.findByPk(req.params.id, {
@@ -164,7 +154,6 @@ class VideoController {
                 });
             }
 
-            // Verificar permisos si el video no es público
             if (!video.is_public && req.user) {
                 if (req.user.role !== 'admin' && video.user_id !== req.user.id) {
                     return res.status(403).json({
@@ -179,7 +168,6 @@ class VideoController {
                 });
             }
 
-            // Incrementar vistas
             await video.increment('views');
 
             res.json({
@@ -194,14 +182,13 @@ class VideoController {
         }
     }
 
-    // Actualizar video (solo owner o admin)
     static async updateVideo(req, res, next) {
         try {
             const { id } = req.params;
             const { title, description, is_public } = req.body;
 
             const video = await Video.findByPk(id);
-            
+
             if (!video) {
                 return res.status(404).json({
                     success: false,
@@ -209,7 +196,6 @@ class VideoController {
                 });
             }
 
-            // Verificar permisos
             if (req.user.role !== 'admin' && video.user_id !== req.user.id) {
                 return res.status(403).json({
                     success: false,
@@ -217,7 +203,6 @@ class VideoController {
                 });
             }
 
-            // Actualizar solo los campos proporcionados
             const updates = {};
             if (title !== undefined) updates.title = title;
             if (description !== undefined) updates.description = description;
@@ -235,7 +220,6 @@ class VideoController {
         }
     }
 
-    // Eliminar video (solo owner o admin)
     static async deleteVideo(req, res, next) {
         try {
             const video = await Video.findByPk(req.params.id);
@@ -247,7 +231,6 @@ class VideoController {
                 });
             }
 
-            // Verificar permisos
             if (req.user.role !== 'admin' && video.user_id !== req.user.id) {
                 return res.status(403).json({
                     success: false,
@@ -255,11 +238,9 @@ class VideoController {
                 });
             }
 
-            // Eliminar archivo físico
             const filePath = path.join(__dirname, '../../uploads/videos', video.filename);
             await fs.remove(filePath).catch(console.error);
 
-            // Eliminar registro de la base de datos
             await video.destroy();
 
             res.json({
@@ -271,7 +252,6 @@ class VideoController {
         }
     }
 
-    // Stream video (con control de acceso)
     static async streamVideo(req, res, next) {
         try {
             const video = await Video.findByPk(req.params.id);
@@ -283,7 +263,6 @@ class VideoController {
                 });
             }
 
-            // Verificar permisos si el video no es público
             if (!video.is_public && req.user) {
                 if (req.user.role !== 'admin' && video.user_id !== req.user.id) {
                     return res.status(403).json({
@@ -300,7 +279,6 @@ class VideoController {
 
             const videoPath = path.join(__dirname, '../../uploads/videos', video.filename);
 
-            // Verificar que el archivo existe
             if (!await fs.pathExists(videoPath)) {
                 return res.status(404).json({
                     success: false,
@@ -313,7 +291,6 @@ class VideoController {
             const range = req.headers.range;
 
             if (range) {
-                // Streaming parcial
                 const parts = range.replace(/bytes=/, "").split("-");
                 const start = parseInt(parts[0], 10);
                 const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
@@ -331,7 +308,6 @@ class VideoController {
                 res.writeHead(206, headers);
                 file.pipe(res);
             } else {
-                // Descarga completa
                 const headers = {
                     'Content-Length': fileSize,
                     'Content-Type': video.mime_type,
@@ -343,7 +319,6 @@ class VideoController {
                 fs.createReadStream(videoPath).pipe(res);
             }
 
-            // Incrementar vistas
             await video.increment('views');
 
         } catch (error) {
@@ -351,7 +326,6 @@ class VideoController {
         }
     }
 
-    // Obtener estadísticas
     static async getStats(req, res, next) {
         try {
             const totalVideos = await Video.count();
@@ -384,7 +358,6 @@ class VideoController {
         }
     }
 
-    // Obtener videos del usuario autenticado
     static async getMyVideos(req, res, next) {
         try {
             const page = parseInt(req.query.page) || 1;

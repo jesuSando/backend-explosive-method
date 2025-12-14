@@ -2,13 +2,13 @@ const { User } = require('../models');
 const TokenService = require('../utils/tokens');
 const crypto = require('crypto');
 
+const {Op} = require('sequelize')
+
 class AuthController {
-    // Registrar nuevo usuario
     static async register(req, res, next) {
         try {
             const { username, email, password, first_name, last_name } = req.body;
 
-            // Verificar si el usuario ya existe
             const existingUser = await User.findOne({
                 where: {
                     [Op.or]: [{ email }, { username }]
@@ -24,7 +24,6 @@ class AuthController {
                 });
             }
 
-            // Crear usuario
             const user = await User.create({
                 username,
                 email,
@@ -34,17 +33,13 @@ class AuthController {
                 verification_token: crypto.randomBytes(32).toString('hex')
             });
 
-            // Generar tokens
             const accessToken = user.generateAuthToken();
             const refreshToken = user.generateRefreshToken();
 
-            // Establecer cookies
             TokenService.setTokenCookies(res, accessToken, refreshToken);
 
-            // Actualizar último login
             await user.update({ last_login: new Date() });
 
-            // Enviar email de verificación (opcional)
             // await sendVerificationEmail(user.email, user.verification_token);
 
             res.status(201).json({
@@ -63,12 +58,10 @@ class AuthController {
         }
     }
 
-    // Login de usuario
     static async login(req, res, next) {
         try {
             const { email, password } = req.body;
 
-            // Buscar usuario
             const user = await User.findOne({ where: { email } });
 
             if (!user) {
@@ -78,7 +71,6 @@ class AuthController {
                 });
             }
 
-            // Verificar si el usuario está activo
             if (!user.is_active) {
                 return res.status(403).json({
                     success: false,
@@ -86,7 +78,6 @@ class AuthController {
                 });
             }
 
-            // Verificar contraseña
             const isPasswordValid = await user.comparePassword(password);
             if (!isPasswordValid) {
                 return res.status(401).json({
@@ -95,14 +86,11 @@ class AuthController {
                 });
             }
 
-            // Generar tokens
             const accessToken = user.generateAuthToken();
             const refreshToken = user.generateRefreshToken();
 
-            // Establecer cookies
             TokenService.setTokenCookies(res, accessToken, refreshToken);
 
-            // Actualizar último login
             await user.update({ last_login: new Date() });
 
             res.json({
@@ -121,10 +109,8 @@ class AuthController {
         }
     }
 
-    // Logout
     static async logout(req, res, next) {
         try {
-            // Limpiar cookies
             TokenService.clearTokenCookies(res);
 
             res.json({
@@ -136,7 +122,6 @@ class AuthController {
         }
     }
 
-    // Obtener perfil del usuario autenticado
     static async getProfile(req, res, next) {
         try {
             res.json({
@@ -150,7 +135,6 @@ class AuthController {
         }
     }
 
-    // Refrescar token
     static async refreshTokens(req, res, next) {
         try {
             res.json({
@@ -166,7 +150,6 @@ class AuthController {
         }
     }
 
-    // Verificar email
     static async verifyEmail(req, res, next) {
         try {
             const { token } = req.params;
@@ -196,7 +179,6 @@ class AuthController {
         }
     }
 
-    // Solicitar reset de contraseña
     static async forgotPassword(req, res, next) {
         try {
             const { email } = req.body;
@@ -204,23 +186,20 @@ class AuthController {
             const user = await User.findOne({ where: { email } });
 
             if (!user) {
-                // Por seguridad, no revelar que el email no existe
                 return res.json({
                     success: true,
                     message: 'Si el email existe, recibirás instrucciones para resetear tu contraseña'
                 });
             }
 
-            // Generar token de reset
             const resetToken = crypto.randomBytes(32).toString('hex');
-            const resetExpires = new Date(Date.now() + 3600000); // 1 hora
+            const resetExpires = new Date(Date.now() + 3600000);
 
             await user.update({
                 reset_password_token: resetToken,
                 reset_password_expires: resetExpires
             });
 
-            // Enviar email con link de reset (implementar según necesidad)
             // await sendResetPasswordEmail(user.email, resetToken);
 
             res.json({
@@ -232,7 +211,6 @@ class AuthController {
         }
     }
 
-    // Resetear contraseña
     static async resetPassword(req, res, next) {
         try {
             const { token } = req.params;
@@ -252,7 +230,6 @@ class AuthController {
                 });
             }
 
-            // Actualizar contraseña
             await user.update({
                 password,
                 reset_password_token: null,
@@ -260,8 +237,6 @@ class AuthController {
             });
 
             // Invalidar todos los tokens anteriores
-            // (opcional, depende de tu estrategia de seguridad)
-
             res.json({
                 success: true,
                 message: 'Contraseña actualizada exitosamente'
@@ -271,13 +246,11 @@ class AuthController {
         }
     }
 
-    // Cambiar contraseña (usuario autenticado)
     static async changePassword(req, res, next) {
         try {
             const { current_password, new_password } = req.body;
             const user = req.user;
 
-            // Verificar contraseña actual
             const isPasswordValid = await user.comparePassword(current_password);
             if (!isPasswordValid) {
                 return res.status(401).json({
@@ -286,10 +259,8 @@ class AuthController {
                 });
             }
 
-            // Actualizar contraseña
             await user.update({ password: new_password });
 
-            // Limpiar tokens de reset por si acaso
             await user.update({
                 reset_password_token: null,
                 reset_password_expires: null

@@ -1,6 +1,5 @@
 const { body, validationResult } = require('express-validator');
 
-// Validaciones para autenticación
 const registerValidation = [
     body('username')
         .trim()
@@ -101,7 +100,6 @@ const changePasswordValidation = [
         })
 ];
 
-// Validaciones para videos (actualizadas)
 const videoValidation = [
     body('title')
         .optional()
