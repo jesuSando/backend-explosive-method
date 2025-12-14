@@ -39,33 +39,16 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.use('/api', routes);
 
-// Ruta de bienvenida
 app.get('/', (req, res) => {
     res.json({
-        message: '🎬 Video Management API',
+        status: 'OK',
+        message: 'Video Explosive Method System API',
+        timestamp: new Date().toISOString(),
         version: '2.0.0',
-        description: 'API para gestión de videos con autenticación JWT',
-        documentation: 'Consulte la documentación para más detalles',
         endpoints: {
-            auth: {
-                register: 'POST /api/auth/register',
-                login: 'POST /api/auth/login',
-                profile: 'GET /api/auth/profile',
-                logout: 'POST /api/auth/logout'
-            },
-            users: {
-                profile: 'GET /api/users/me',
-                updateProfile: 'PUT /api/users/profile',
-                updateAvatar: 'PUT /api/users/avatar'
-            },
-            videos: {
-                upload: 'POST /api/videos/upload',
-                list: 'GET /api/videos',
-                getVideo: 'GET /api/videos/:id',
-                stream: 'GET /api/videos/:id/stream',
-                myVideos: 'GET /api/videos/me',
-                stats: 'GET /api/videos/stats'
-            }
+            auth: '/auth/*',
+            users: '/users/*',
+            videos: '/videos/*'
         }
     });
 });

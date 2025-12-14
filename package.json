@@ -1,6 +1,6 @@
 {
   "name": "backend-videos",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Backend para gestión de rutinas y usuarios",
   "main": "server.js",
   "scripts": {
