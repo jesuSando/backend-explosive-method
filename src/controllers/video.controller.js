@@ -3,217 +3,301 @@ const path = require('path');
 const fs = require('fs-extra');
 const { validationResult } = require('express-validator');
 
-// Subir un video
-const uploadVideo = async (req, res) => {
-    try {
-        // Validar errores de express-validator
-        const errors = validationResult(req);
-        if (!errors.isEmpty()) {
-            // Si hay errores, eliminar el archivo subido
-            if (req.file) {
-                await fs.remove(req.file.path);
+class VideoController {
+    // Subir video
+    static async uploadVideo(req, res, next) {
+        try {
+            // Validar errores de express-validator
+            const errors = validationResult(req);
+            if (!errors.isEmpty()) {
+                if (req.file) {
+                    await fs.remove(req.file.path);
+                }
+                return res.status(400).json({
+                    success: false,
+                    errors: errors.array()
+                });
             }
-            return res.status(400).json({ errors: errors.array() });
-        }
 
-        if (!req.file) {
-            return res.status(400).json({
-                error: 'No se ha subido ningún archivo de video'
+            if (!req.file) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'No se ha subido ningún archivo de video'
+                });
+            }
+
+            // Obtener metadata del archivo
+            const stats = await fs.stat(req.file.path);
+
+            // Crear registro en la base de datos
+            const video = await Video.create({
+                title: req.body.title || req.file.originalname,
+                description: req.body.description || '',
+                filename: req.file.filename,
+                original_name: req.file.originalname,
+                file_path: `/uploads/videos/${req.file.filename}`,
+                file_size: stats.size,
+                mime_type: req.file.mimetype,
+                is_public: req.body.is_public !== undefined ? req.body.is_public : true,
+                status: 'uploaded'
             });
-        }
 
-        // Obtener metadata básica del archivo
-        const stats = await fs.stat(req.file.path);
+            res.status(201).json({
+                success: true,
+                message: 'Video subido exitosamente',
+                data: {
+                    id: video.id,
+                    title: video.title,
+                    description: video.description,
+                    file_path: video.file_path,
+                    file_size: video.formatFileSize(),
+                    mime_type: video.mime_type,
+                    is_public: video.is_public,
+                    created_at: video.created_at
+                }
+            });
 
-        // Crear registro en la base de datos
-        const video = await Video.create({
-            title: req.body.title || req.file.originalname,
-            description: req.body.description || '',
-            filename: req.file.filename,
-            original_name: req.file.originalname,
-            file_path: `/uploads/videos/${req.file.filename}`,
-            file_size: stats.size,
-            mime_type: req.file.mimetype,
-            status: 'uploaded'
-        });
-
-        res.status(201).json({
-            success: true,
-            message: 'Video subido exitosamente',
-            video: {
-                id: video.id,
-                title: video.title,
-                file_path: video.file_path,
-                file_size: video.file_size,
-                created_at: video.created_at
+        } catch (error) {
+            // Limpiar archivo si hay error
+            if (req.file) {
+                await fs.remove(req.file.path).catch(console.error);
             }
-        });
-
-    } catch (error) {
-        // Limpiar archivo si hay error
-        if (req.file) {
-            await fs.remove(req.file.path).catch(console.error);
+            next(error);
         }
-
-        console.error('Error al subir video:', error);
-        res.status(500).json({
-            error: 'Error al subir el video',
-            details: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
     }
-};
 
-// Obtener todos los videos
-const getAllVideos = async (req, res) => {
-    try {
-        const videos = await Video.findAll({
-            attributes: [
-                'id',
-                'title',
-                'description',
-                'file_path',
-                'file_size',
-                'duration',
-                'views',
-                'status',
-                'created_at',
-                'updated_at'
-            ],
-            order: [['created_at', 'DESC']]
-        });
+    // Obtener todos los videos (con paginación)
+    static async getAllVideos(req, res, next) {
+        try {
+            const page = parseInt(req.query.page) || 1;
+            const limit = parseInt(req.query.limit) || 10;
+            const offset = (page - 1) * limit;
 
-        res.json({
-            success: true,
-            count: videos.length,
-            videos
-        });
-    } catch (error) {
-        console.error('Error al obtener videos:', error);
-        res.status(500).json({ error: 'Error al obtener los videos' });
+            const { count, rows: videos } = await Video.findAndCountAll({
+                attributes: [
+                    'id',
+                    'title',
+                    'description',
+                    'file_path',
+                    'file_size',
+                    'duration',
+                    'views',
+                    'status',
+                    'is_public',
+                    'created_at',
+                    'updated_at'
+                ],
+                where: { is_public: true },
+                order: [['created_at', 'DESC']],
+                limit,
+                offset
+            });
+
+            res.json({
+                success: true,
+                data: videos,
+                pagination: {
+                    page,
+                    limit,
+                    total: count,
+                    pages: Math.ceil(count / limit)
+                }
+            });
+        } catch (error) {
+            next(error);
+        }
     }
-};
 
-// Obtener un video por ID
-const getVideoById = async (req, res) => {
-    try {
-        const video = await Video.findByPk(req.params.id, {
-            attributes: [
-                'id',
-                'title',
-                'description',
-                'file_path',
-                'file_size',
-                'duration',
-                'views',
-                'status',
-                'created_at'
-            ]
-        });
+    // Obtener video por ID
+    static async getVideoById(req, res, next) {
+        try {
+            const video = await Video.findByPk(req.params.id, {
+                attributes: [
+                    'id',
+                    'title',
+                    'description',
+                    'file_path',
+                    'file_size',
+                    'duration',
+                    'views',
+                    'status',
+                    'is_public',
+                    'mime_type',
+                    'created_at',
+                    'updated_at'
+                ]
+            });
 
-        if (!video) {
-            return res.status(404).json({ error: 'Video no encontrado' });
+            if (!video) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Video no encontrado'
+                });
+            }
+
+            // Incrementar vistas
+            await video.increment('views');
+
+            res.json({
+                success: true,
+                data: video
+            });
+        } catch (error) {
+            next(error);
         }
-
-        // Incrementar contador de vistas
-        await video.update({ views: video.views + 1 });
-
-        res.json({
-            success: true,
-            video
-        });
-    } catch (error) {
-        console.error('Error al obtener video:', error);
-        res.status(500).json({ error: 'Error al obtener el video' });
     }
-};
 
-// Eliminar un video
-const deleteVideo = async (req, res) => {
-    try {
-        const video = await Video.findByPk(req.params.id);
+    // Actualizar video
+    static async updateVideo(req, res, next) {
+        try {
+            const { id } = req.params;
+            const { title, description, is_public } = req.body;
 
-        if (!video) {
-            return res.status(404).json({ error: 'Video no encontrado' });
+            const video = await Video.findByPk(id);
+
+            if (!video) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Video no encontrado'
+                });
+            }
+
+            // Actualizar solo los campos proporcionados
+            const updates = {};
+            if (title !== undefined) updates.title = title;
+            if (description !== undefined) updates.description = description;
+            if (is_public !== undefined) updates.is_public = is_public;
+
+            await video.update(updates);
+
+            res.json({
+                success: true,
+                message: 'Video actualizado exitosamente',
+                data: video
+            });
+        } catch (error) {
+            next(error);
         }
-
-        // Eliminar archivo físico
-        const filePath = path.join(__dirname, '../../uploads/videos', video.filename);
-        await fs.remove(filePath).catch(console.error);
-
-        // Eliminar registro de la base de datos
-        await video.destroy();
-
-        res.json({
-            success: true,
-            message: 'Video eliminado exitosamente'
-        });
-    } catch (error) {
-        console.error('Error al eliminar video:', error);
-        res.status(500).json({ error: 'Error al eliminar el video' });
     }
-};
 
-// Reproducir video (streaming)
-const streamVideo = async (req, res) => {
-    try {
-        const video = await Video.findByPk(req.params.id);
+    // Eliminar video
+    static async deleteVideo(req, res, next) {
+        try {
+            const video = await Video.findByPk(req.params.id);
 
-        if (!video) {
-            return res.status(404).json({ error: 'Video no encontrado' });
+            if (!video) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Video no encontrado'
+                });
+            }
+
+            // Eliminar archivo físico
+            const filePath = path.join(__dirname, '../../uploads/videos', video.filename);
+            await fs.remove(filePath).catch(console.error);
+
+            // Eliminar registro de la base de datos
+            await video.destroy();
+
+            res.json({
+                success: true,
+                message: 'Video eliminado exitosamente'
+            });
+        } catch (error) {
+            next(error);
         }
-
-        const videoPath = path.join(__dirname, '../../uploads/videos', video.filename);
-
-        // Verificar que el archivo existe
-        if (!await fs.pathExists(videoPath)) {
-            return res.status(404).json({ error: 'Archivo de video no encontrado' });
-        }
-
-        const stat = await fs.stat(videoPath);
-        const fileSize = stat.size;
-        const range = req.headers.range;
-
-        if (range) {
-            // Streaming parcial (para reproducción en navegador)
-            const parts = range.replace(/bytes=/, "").split("-");
-            const start = parseInt(parts[0], 10);
-            const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-            const chunksize = (end - start) + 1;
-            const file = fs.createReadStream(videoPath, { start, end });
-
-            const head = {
-                'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-                'Accept-Ranges': 'bytes',
-                'Content-Length': chunksize,
-                'Content-Type': video.mime_type,
-            };
-
-            res.writeHead(206, head);
-            file.pipe(res);
-        } else {
-            // Descarga completa
-            const head = {
-                'Content-Length': fileSize,
-                'Content-Type': video.mime_type,
-            };
-
-            res.writeHead(200, head);
-            fs.createReadStream(videoPath).pipe(res);
-        }
-
-        // Incrementar vistas
-        await video.update({ views: video.views + 1 });
-
-    } catch (error) {
-        console.error('Error al reproducir video:', error);
-        res.status(500).json({ error: 'Error al reproducir el video' });
     }
-};
 
-module.exports = {
-    uploadVideo,
-    getAllVideos,
-    getVideoById,
-    deleteVideo,
-    streamVideo
-};
+    // Stream video
+    static async streamVideo(req, res, next) {
+        try {
+            const video = await Video.findByPk(req.params.id);
+
+            if (!video) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Video no encontrado'
+                });
+            }
+
+            const videoPath = path.join(__dirname, '../../uploads/videos', video.filename);
+
+            // Verificar que el archivo existe
+            if (!await fs.pathExists(videoPath)) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Archivo de video no encontrado'
+                });
+            }
+
+            const stat = await fs.stat(videoPath);
+            const fileSize = stat.size;
+            const range = req.headers.range;
+
+            if (range) {
+                // Streaming parcial
+                const parts = range.replace(/bytes=/, "").split("-");
+                const start = parseInt(parts[0], 10);
+                const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+                const chunksize = (end - start) + 1;
+                const file = fs.createReadStream(videoPath, { start, end });
+
+                const headers = {
+                    'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+                    'Accept-Ranges': 'bytes',
+                    'Content-Length': chunksize,
+                    'Content-Type': video.mime_type,
+                    'Cache-Control': 'public, max-age=31536000'
+                };
+
+                res.writeHead(206, headers);
+                file.pipe(res);
+            } else {
+                // Descarga completa
+                const headers = {
+                    'Content-Length': fileSize,
+                    'Content-Type': video.mime_type,
+                    'Content-Disposition': `inline; filename="${video.original_name}"`,
+                    'Cache-Control': 'public, max-age=31536000'
+                };
+
+                res.writeHead(200, headers);
+                fs.createReadStream(videoPath).pipe(res);
+            }
+
+            // Incrementar vistas
+            await video.increment('views');
+
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    // Obtener estadísticas
+    static async getStats(req, res, next) {
+        try {
+            const totalVideos = await Video.count();
+            const totalViews = await Video.sum('views');
+            const totalSize = await Video.sum('file_size');
+            const recentVideos = await Video.findAll({
+                attributes: ['id', 'title', 'views', 'created_at'],
+                order: [['created_at', 'DESC']],
+                limit: 5
+            });
+
+            res.json({
+                success: true,
+                data: {
+                    total_videos: totalVideos,
+                    total_views: totalViews || 0,
+                    total_size: totalSize || 0,
+                    recent_videos: recentVideos
+                }
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+}
+
+module.exports = VideoController;

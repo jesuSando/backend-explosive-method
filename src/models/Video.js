@@ -1,5 +1,5 @@
 const { DataTypes } = require('sequelize');
-const { sequelize } = require('../config/database');
+const sequelize = require('../config/db');
 
 const Video = sequelize.define('Video', {
     id: {
@@ -11,13 +11,24 @@ const Video = sequelize.define('Video', {
         type: DataTypes.STRING(200),
         allowNull: false,
         validate: {
-            notEmpty: true,
-            len: [3, 200]
+            notEmpty: {
+                msg: 'El título es requerido'
+            },
+            len: {
+                args: [3, 200],
+                msg: 'El título debe tener entre 3 y 200 caracteres'
+            }
         }
     },
     description: {
         type: DataTypes.TEXT,
-        allowNull: true
+        allowNull: true,
+        validate: {
+            len: {
+                args: [0, 1000],
+                msg: 'La descripción no puede exceder 1000 caracteres'
+            }
+        }
     },
     filename: {
         type: DataTypes.STRING(255),
@@ -52,6 +63,14 @@ const Video = sequelize.define('Video', {
     views: {
         type: DataTypes.INTEGER,
         defaultValue: 0
+    },
+    thumbnail_path: {
+        type: DataTypes.STRING(500),
+        allowNull: true
+    },
+    is_public: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: true
     }
 }, {
     tableName: 'videos',
@@ -61,7 +80,9 @@ const Video = sequelize.define('Video', {
     hooks: {
         beforeCreate: (video) => {
             // Sanitizar nombre del archivo
-            video.filename = video.filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+            if (video.filename) {
+                video.filename = video.filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+            }
         }
     }
 });
