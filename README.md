@@ -1,20 +1,26 @@
 ```
-backend/
-├── uploads/
-│   └── videos/
+video-backend/
 ├── src/
-│   ├── routes/
-│   │   ├── video.routes.js
-│   │   └── index.js
+│   ├── config/
+│   │   └── db.js
 │   ├── controllers/
 │   │   └── video.controller.js
-│   ├── models/
-│   │   └── Video.js
-│   ├── config/
-│   │   └── database.js
 │   ├── middleware/
+│   │   ├── auth.js
+│   │   ├── errorHandler.js
 │   │   └── upload.js
-│   └── server.js
-├── .gitignore
-└── package.json
+│   ├── models/
+│   │   ├── index.js
+│   │   └── Video.js
+│   ├── routes/
+│   │   ├── index.js
+│   │   └── video.routes.js
+│   └── utils/
+│       └── validators.js
+├── uploads/
+│   └── videos/
+├── .env
+├── .env.example
+├── package.json
+└── server.js
 ```
