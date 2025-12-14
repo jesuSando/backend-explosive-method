@@ -4,19 +4,16 @@ const path = require('path');
 const cookieParser = require('cookie-parser');
 require('dotenv').config();
 
-const sequelize = require('./src/config/db');
-const routes = require('./src/routes');
-const errorHandler = require('./src/middleware/errorHandler');
-const { User, Video } = require('./src/models');
+const sequelize = require('./config/db');
+const routes = require('./routes');
+const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Configurar CORS
 const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3000'];
 app.use(cors({
     origin: function (origin, callback) {
-        // Permitir requests sin origin (como mobile apps o curl)
         if (!origin) return callback(null, true);
 
         if (allowedOrigins.indexOf(origin) === -1) {
@@ -31,10 +28,8 @@ app.use(cors({
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept']
 }));
 
-// Middleware para preflight requests
 app.options('*', cors());
 
-// Middleware
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -42,7 +37,6 @@ app.use(express.urlencoded({ extended: true }));
 // Servir archivos estáticos
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// Rutas
 app.use('/api', routes);
 
 // Ruta de bienvenida
@@ -76,7 +70,6 @@ app.get('/', (req, res) => {
     });
 });
 
-// 404 Handler
 app.use((req, res) => {
     res.status(404).json({
         success: false,
@@ -87,73 +80,24 @@ app.use((req, res) => {
     });
 });
 
-// Error Handler
 app.use(errorHandler);
 
-// Iniciar servidor
 async function startServer() {
     try {
-        // Conectar a la base de datos
         await sequelize.authenticate();
-        console.log('✅ Conexión a MySQL establecida');
-
-        // Sincronizar modelos
         if (process.env.NODE_ENV === 'development') {
             await sequelize.sync({ alter: true });
-            console.log('✅ Modelos sincronizados');
-
-            // Crear usuario admin por defecto si no existe (solo en desarrollo)
-            try {
-                const adminExists = await User.findOne({ where: { email: 'admin@example.com' } });
-                if (!adminExists) {
-                    const bcrypt = require('bcryptjs');
-                    const adminPassword = await bcrypt.hash('admin123', 10);
-                    await User.create({
-                        username: 'admin',
-                        email: 'admin@example.com',
-                        password: adminPassword,
-                        first_name: 'Admin',
-                        last_name: 'User',
-                        role: 'admin',
-                        is_verified: true,
-                        is_active: true
-                    });
-                    console.log('👑 Usuario admin creado: admin@example.com / admin123');
-                }
-            } catch (error) {
-                console.log('⚠️  No se pudo crear usuario admin:', error.message);
-            }
+            console.log(' Modelos sincronizados');
         }
 
         // Iniciar servidor
         app.listen(PORT, () => {
-            console.log(`🚀 Servidor corriendo en: http://localhost:${PORT}`);
-            console.log(`📁 Archivos estáticos en: ${path.join(__dirname, 'uploads')}`);
-            console.log(`🗄️  Base de datos: ${process.env.DB_NAME}@${process.env.DB_HOST}`);
-            console.log(`🌍 Entorno: ${process.env.NODE_ENV}`);
-            console.log(`🔒 Modo seguro: ${process.env.NODE_ENV === 'production' ? 'Activado' : 'Desactivado'}`);
-
-            console.log('\n📋 Endpoints principales:');
-            console.log(`  🔐 Auth:`);
-            console.log(`    POST   http://localhost:${PORT}/api/auth/register`);
-            console.log(`    POST   http://localhost:${PORT}/api/auth/login`);
-            console.log(`    GET    http://localhost:${PORT}/api/auth/profile`);
-            console.log(`    POST   http://localhost:${PORT}/api/auth/logout`);
-            console.log(`  👤 Users:`);
-            console.log(`    GET    http://localhost:${PORT}/api/users/me`);
-            console.log(`    PUT    http://localhost:${PORT}/api/users/profile`);
-            console.log(`    PUT    http://localhost:${PORT}/api/users/avatar`);
-            console.log(`  🎬 Videos:`);
-            console.log(`    POST   http://localhost:${PORT}/api/videos/upload`);
-            console.log(`    GET    http://localhost:${PORT}/api/videos`);
-            console.log(`    GET    http://localhost:${PORT}/api/videos/me`);
-            console.log(`    GET    http://localhost:${PORT}/api/videos/:id/stream`);
-            console.log(`  📊 Health:`);
-            console.log(`    GET    http://localhost:${PORT}/api/health`);
-            console.log(`    GET    http://localhost:${PORT}/`);
+            console.log(`Servidor corriendo en puerto ${PORT}`);
+            console.log(`Archivos estáticos en: ${path.join(__dirname, 'uploads')}`);
+            console.log(`Entorno: ${process.env.NODE_ENV}`);
         });
     } catch (error) {
-        console.error('❌ Error al iniciar el servidor:', error);
+        console.error('Error al iniciar el servidor:', error);
         process.exit(1);
     }
 }
