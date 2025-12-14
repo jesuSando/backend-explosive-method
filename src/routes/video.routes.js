@@ -1,46 +1,37 @@
 const express = require('express');
 const router = express.Router();
-const { body } = require('express-validator');
 const upload = require('../middleware/upload');
-const {
-  uploadVideo,
-  getAllVideos,
-  getVideoById,
-  deleteVideo,
-  streamVideo
-} = require('../controllers/video.controller');
+const { videoValidation, validate } = require('../utils/validators');
+const VideoController = require('../controllers/video.controller');
 
-// Validación para subida de videos
-const videoValidation = [
-  body('title')
-    .optional()
-    .trim()
-    .isLength({ min: 3, max: 200 })
-    .withMessage('El título debe tener entre 3 y 200 caracteres'),
-  body('description')
-    .optional()
-    .trim()
-    .isLength({ max: 1000 })
-    .withMessage('La descripción no puede exceder 1000 caracteres')
-];
-
-// Ruta para subir video (con validación y middleware de multer)
+// Ruta para subir video
 router.post('/upload', 
-  upload.single('video'),
-  videoValidation,
-  uploadVideo
+    upload.single('video'),
+    videoValidation,
+    validate(videoValidation),
+    VideoController.uploadVideo
 );
 
 // Ruta para obtener todos los videos
-router.get('/videos', getAllVideos);
+router.get('/videos', VideoController.getAllVideos);
 
-// Ruta para obtener un video específico (metadata)
-router.get('/videos/:id', getVideoById);
+// Ruta para obtener estadísticas
+router.get('/videos/stats', VideoController.getStats);
 
-// Ruta para reproducir/descargar video (streaming)
-router.get('/videos/:id/stream', streamVideo);
+// Ruta para obtener un video específico
+router.get('/videos/:id', VideoController.getVideoById);
 
-// Ruta para eliminar un video
-router.delete('/videos/:id', deleteVideo);
+// Ruta para actualizar video
+router.put('/videos/:id', 
+    videoValidation,
+    validate(videoValidation),
+    VideoController.updateVideo
+);
+
+// Ruta para stream video
+router.get('/videos/:id/stream', VideoController.streamVideo);
+
+// Ruta para eliminar video
+router.delete('/videos/:id', VideoController.deleteVideo);
 
 module.exports = router;

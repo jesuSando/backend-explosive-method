@@ -2,16 +2,17 @@ const express = require('express');
 const router = express.Router();
 const videoRoutes = require('./video.routes');
 
-// API Routes
-router.use('/api', videoRoutes);
-
-// Health check endpoint
+// Health check
 router.get('/health', (req, res) => {
-  res.status(200).json({ 
-    status: 'OK', 
-    timestamp: new Date().toISOString(),
-    service: 'Video Management System API'
-  });
+    res.json({
+        status: 'OK',
+        message: 'Video Management System API',
+        timestamp: new Date().toISOString(),
+        version: '1.0.0'
+    });
 });
+
+// API Routes
+router.use('/videos', videoRoutes);
 
 module.exports = router;

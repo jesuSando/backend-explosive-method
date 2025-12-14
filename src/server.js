@@ -1,91 +1,108 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const { connectDB } = require('./config/database');
-const routes = require('./routes');
+const cookieParser = require('cookie-parser');
+require('dotenv').config();
 
-// Inicializar aplicación Express
+const sequelize = require('./config/db');
+const routes = require('./routes');
+const errorHandler = require('./middleware/errorHandler');
+
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 5000;
 
 // Configurar CORS
+const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [];
 app.use(cors({
-  origin: '*', // Cambiar en producción
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error('Not allowed by CORS'));
+        }
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// Middleware para parsear JSON
+// Middleware
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Servir archivos estáticos (videos)
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+// Servir archivos estáticos
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// Registrar rutas
-app.use(routes);
+// Rutas
+app.use('/api', routes);
 
-// Middleware para manejar errores 404
+// Ruta de prueba
+app.get('/', (req, res) => {
+    res.json({
+        message: 'Video Management API',
+        version: '1.0.0',
+        endpoints: {
+            upload: 'POST /api/videos/upload',
+            getVideos: 'GET /api/videos',
+            getVideo: 'GET /api/videos/:id',
+            streamVideo: 'GET /api/videos/:id/stream',
+            updateVideo: 'PUT /api/videos/:id',
+            deleteVideo: 'DELETE /api/videos/:id',
+            stats: 'GET /api/videos/stats',
+            health: 'GET /api/health'
+        }
+    });
+});
+
+// 404 Handler
 app.use((req, res) => {
-  res.status(404).json({
-    error: 'Ruta no encontrada',
-    path: req.path,
-    method: req.method
-  });
+    res.status(404).json({
+        success: false,
+        error: 'Ruta no encontrada',
+        path: req.path,
+        method: req.method
+    });
 });
 
-// Middleware para manejo de errores global
-app.use((err, req, res, next) => {
-  console.error('Error global:', err.stack);
-  
-  // Error de multer (tamaño de archivo)
-  if (err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(413).json({
-      error: 'Archivo demasiado grande',
-      maxSize: '500MB'
-    });
-  }
-  
-  // Error de multer (tipo de archivo)
-  if (err.message && err.message.includes('Tipo de archivo no permitido')) {
-    return res.status(415).json({
-      error: 'Tipo de archivo no soportado',
-      message: err.message
-    });
-  }
+// Error Handler
+app.use(errorHandler);
 
-  res.status(500).json({
-    error: 'Error interno del servidor',
-    message: process.env.NODE_ENV === 'development' ? err.message : undefined
-  });
-});
+// Iniciar servidor
+async function startServer() {
+    try {
+        // Conectar a la base de datos
+        await sequelize.authenticate();
+        console.log('✅ Conexión a MySQL establecida');
 
-// Función para iniciar el servidor
-const startServer = async () => {
-  try {
-    // Conectar a la base de datos
-    await connectDB();
+        // Sincronizar modelos
+        if (process.env.NODE_ENV === 'development') {
+            await sequelize.sync({ alter: true });
+            console.log('✅ Modelos sincronizados');
+        }
 
-    // Iniciar servidor
-    app.listen(PORT, () => {
-      console.log(`🚀 Servidor corriendo en: http://localhost:${PORT}`);
-      console.log(`📁 Videos almacenados en: ${path.join(__dirname, '../uploads/videos')}`);
-      console.log(`🗄️ Base de datos: ${path.join(__dirname, '../database.sqlite')}`);
-      console.log('\n📋 Endpoints disponibles:');
-      console.log(`  POST   http://localhost:${PORT}/api/upload`);
-      console.log(`  GET    http://localhost:${PORT}/api/videos`);
-      console.log(`  GET    http://localhost:${PORT}/api/videos/:id`);
-      console.log(`  GET    http://localhost:${PORT}/api/videos/:id/stream`);
-      console.log(`  DELETE http://localhost:${PORT}/api/videos/:id`);
-      console.log(`  GET    http://localhost:${PORT}/health`);
-    });
-  } catch (error) {
-    console.error('❌ Error al iniciar el servidor:', error);
-    process.exit(1);
-  }
-};
+        // Iniciar servidor
+        app.listen(PORT, () => {
+            console.log(`🚀 Servidor corriendo en: http://localhost:${PORT}`);
+            console.log(`📁 Archivos estáticos en: ${path.join(__dirname, 'uploads/videos')}`);
+            console.log(`🗄️ Base de datos: ${process.env.DB_NAME}`);
+            console.log(`🌍 Entorno: ${process.env.NODE_ENV}`);
+            console.log('\n📋 Endpoints disponibles:');
+            console.log(`  POST   http://localhost:${PORT}/api/videos/upload`);
+            console.log(`  GET    http://localhost:${PORT}/api/videos`);
+            console.log(`  GET    http://localhost:${PORT}/api/videos/:id`);
+            console.log(`  GET    http://localhost:${PORT}/api/videos/:id/stream`);
+            console.log(`  PUT    http://localhost:${PORT}/api/videos/:id`);
+            console.log(`  DELETE http://localhost:${PORT}/api/videos/:id`);
+            console.log(`  GET    http://localhost:${PORT}/api/videos/stats`);
+            console.log(`  GET    http://localhost:${PORT}/api/health`);
+        });
+    } catch (error) {
+        console.error('❌ Error al iniciar el servidor:', error);
+        process.exit(1);
+    }
+}
 
-// Iniciar aplicación
 startServer();
 
 module.exports = app;
