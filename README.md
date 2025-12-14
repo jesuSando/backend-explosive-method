@@ -1,4 +1,4 @@
-# Video Management System API
+# Video Explosive Method System API
 ## Descripción
 Video Explosive Method System API es un backend robusto y escalable construido con Node.js, Express, MySQL y Sequelize ORM, diseñado para gestionar la subida, almacenamiento, reproducción y administración de archivos de video con un sistema completo de autenticación y autorización.
 
